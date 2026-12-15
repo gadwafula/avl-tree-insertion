@@ -1,25 +1,25 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+// Represents a single node in the AVL tree
 typedef struct Node {
     int key;
-    int height;
     struct Node *left;
     struct Node *right;
+    int height; 
 } Node;
 
+// Returns the greater of two integers
 int max_int(int a, int b) {
     return (a > b) ? a : b;
 }
+
 
 int get_height(Node *n) {
     return (n == NULL) ? 0 : n->height;
 }
 
-int get_balance(Node *n) {
-    return (n == NULL) ? 0 : get_height(n->left) - get_height(n->right);
-}
-
+// Allocates and initializes a new AVL node
 Node *create_node(int key) {
     Node *node = (Node *)malloc(sizeof(Node));
     if (node == NULL) {
@@ -27,112 +27,140 @@ Node *create_node(int key) {
         exit(EXIT_FAILURE);
     }
     node->key = key;
-    node->height = 1;
     node->left = NULL;
     node->right = NULL;
+    node->height = 1; 
     return node;
 }
 
-Node *right_rotate(Node *y) {
+// Calculates the balance factor: left height minus right height
+
+int get_balance(Node *n) {
+    if (n == NULL) {
+        return 0;
+    }
+    return get_height(n->left) - get_height(n->right);
+}
+
+
+Node *rotate_right(Node *y) {
     Node *x = y->left;
     Node *t2 = x->right;
 
+    // Perform rotation
     x->right = y;
     y->left = t2;
 
-    y->height = 1 + max_int(get_height(y->left), get_height(y->right));
-    x->height = 1 + max_int(get_height(x->left), get_height(x->right));
+    // Update heights bottom-up 
+    y->height = max_int(get_height(y->left), get_height(y->right)) + 1;
+    x->height = max_int(get_height(x->left), get_height(x->right)) + 1;
 
-    return x;
+    return x; 
 }
 
-Node *left_rotate(Node *x) {
+
+Node *rotate_left(Node *x) {
     Node *y = x->right;
     Node *t2 = y->left;
 
+    // Perform rotation
     y->left = x;
     x->right = t2;
 
-    x->height = 1 + max_int(get_height(x->left), get_height(x->right));
-    y->height = 1 + max_int(get_height(y->left), get_height(y->right));
+    // Update heights bottom-up
+    x->height = max_int(get_height(x->left), get_height(x->right)) + 1;
+    y->height = max_int(get_height(y->left), get_height(y->right)) + 1;
 
-    return y;
+    return y; 
 }
 
-Node *insert_avl(Node *node, int key) {
+// Inserts a key into the AVL tree and rebalances if needed
+Node *insert_node(Node *node, int key) {
+    
     if (node == NULL) {
         return create_node(key);
     }
 
     if (key < node->key) {
-        node->left = insert_avl(node->left, key);
+        node->left = insert_node(node->left, key);
     } else if (key > node->key) {
-        node->right = insert_avl(node->right, key);
+        node->right = insert_node(node->right, key);
     } else {
+        // Duplicate keys are ignored in this implementation
         return node;
     }
 
-    node->height = 1 + max_int(get_height(node->left), get_height(node->right));
-    int bf = get_balance(node);
+    node->height = max_int(get_height(node->left), get_height(node->right)) + 1;
 
-    /* Left-Left (LL) */
-    if (bf > 1 && key < node->left->key) {
-        return right_rotate(node);
+  
+    int balance = get_balance(node);
+
+    // Case 1: Left-Left (LL) -> single right rotation
+    if (balance > 1 && key < node->left->key) {
+        return rotate_right(node);
     }
 
-    /* Right-Right (RR) */
-    if (bf < -1 && key > node->right->key) {
-        return left_rotate(node);
+    // Case 2: Right-Right (RR) -> single left rotation
+    if (balance < -1 && key > node->right->key) {
+        return rotate_left(node);
     }
 
-    /* Left-Right (LR) */
-    if (bf > 1 && key > node->left->key) {
-        node->left = left_rotate(node->left);
-        return right_rotate(node);
+    // Case 3: Left-Right (LR) -> left rotate child, then right rotate node
+    if (balance > 1 && key > node->left->key) {
+        node->left = rotate_left(node->left);
+        return rotate_right(node);
     }
 
-    /* Right-Left (RL) */
-    if (bf < -1 && key < node->right->key) {
-        node->right = right_rotate(node->right);
-        return left_rotate(node);
+    // Case 4: Right-Left (RL) -> right rotate child, then left rotate node
+    if (balance < -1 && key < node->right->key) {
+        node->right = rotate_right(node->right);
+        return rotate_left(node);
     }
 
+    // Node is already balanced
     return node;
 }
 
+// Prints keys in ascending order (Left -> Root -> Right)
 void print_inorder(Node *root) {
-    if (root != NULL) {
-        print_inorder(root->left);
-        printf("%d(h=%d, bf=%d) ", root->key, root->height, get_balance(root));
-        print_inorder(root->right);
+    if (root == NULL) {
+        return;
     }
+    print_inorder(root->left);
+    printf("%d ", root->key);
+    print_inorder(root->right);
 }
 
+// Frees all allocated nodes to avoid memory leaks
 void free_tree(Node *root) {
-    if (root != NULL) {
-        free_tree(root->left);
-        free_tree(root->right);
-        free(root);
+    if (root == NULL) {
+        return;
     }
+    free_tree(root->left);
+    free_tree(root->right);
+    free(root);
 }
 
 int main(void) {
-    int initial[] = {40, 30, 50, 20, 60, 35, 45, 46, 41, 70};
-    int count = (int)(sizeof(initial) / sizeof(initial[0]));
     Node *root = NULL;
 
-    for (int i = 0; i < count; i++) {
-        root = insert_avl(root, initial[i]);
+    // Initial sequence from the assignment
+    int initial_keys[] = {40, 30, 50, 20, 60, 35, 45, 46, 41, 70};
+    size_t n = sizeof(initial_keys) / sizeof(initial_keys[0]);
+
+    for (size_t i = 0; i < n; i++) {
+        root = insert_node(root, initial_keys[i]);
     }
 
-    printf("Before inserting 44 (inorder):\n");
+    printf("Inorder after initial sequence: ");
     print_inorder(root);
-    printf("\n\n");
+    printf("\nRoot key: %d\n", root->key);
 
-    root = insert_avl(root, 44);
-    printf("After inserting 44 and rebalancing (inorder):\n");
+    root = insert_node(root, 44);
+
+    printf("Inorder after inserting 44: ");
     print_inorder(root);
-    printf("\nNew root: %d\n", root->key);
+    printf("\nRoot key: %d\n", root->key);
 
     free_tree(root);
     return 0;
